@@ -69,7 +69,7 @@ test('empty-text message is not drawn as a question box', async ($, on) => {
 
 test('a /q with junk args does not crash', async ($, on) => {
   mockEngine(on, [userRow('one'), userRow('two')])
-  on('ui.scroll', () => ({ value: { deny: 'test' } }))
+  on('ui.scroll', () => ({ deny: 'test' }))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
 
   for (const args of ['-5', '0', '99999999999999999999', 'NaN', '1e9', '1; rm -rf /', '\u0000', 'numbers numbers']) {
@@ -101,7 +101,23 @@ test('large session: 20,000 questions stay fast', async ($, on) => {
   const shown = (await list.findAll?.({ type: 'Text' }))?.length
   await list.unmount()
 
-  console.log(`N=${N} session.start=${startMs}ms render/msg=${renderMs.toFixed(1)}ms pane=${paneMs}ms rowsDrawn=${shown}`)
+  ;(globalThis as any).console?.log(`N=${N} session.start=${startMs}ms render/msg=${renderMs.toFixed(1)}ms pane=${paneMs}ms rowsDrawn=${shown}`)
   expect(renderMs).toBeLessThan(50)
   expect(paneMs).toBeLessThan(500)
+})
+
+test('/q color switches the box color and rejects unknown names', async ($, on) => {
+  mockEngine(on, [userRow('colored question')])
+  on('config.set', (_: unknown, e: any) => ({ value: e.value }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+
+  const bad = await $.command.run({ command: 'q', args: 'color "><script>' } as any)
+  expect((bad as any).text).toStartWith('Colors:')
+
+  const ok = await $.command.run({ command: 'q', args: 'color magenta' } as any)
+  expect((ok as any).text).toBe('Box color set to magenta.')
+
+  const ui = await $.ui.mount({ ...userMessage('colored question'), surface: 'terminal' } as any)
+  expect((await ui.find({ key: 'q1' }))?.props.borderColor).toBe('magenta')
+  await ui.unmount()
 })

@@ -28,7 +28,11 @@ async function jump($: EngineInterface, n: number, drawnId: string | undefined) 
   return 'deny' in r ? `Could not jump to Q${n}: ${r.deny}. Use Ctrl+O then { / }.` : `Jumped to Q${n}.`
 }
 
-export const register: Register = on => {
+const COLORS = ['cyan', 'magenta', 'yellow', 'green', 'blue', 'red', 'white', 'gray', 'cyanBright', 'magentaBright', 'yellowBright', 'greenBright', 'blueBright', 'redBright']
+
+export const register: Register = (on, options) => {
+  let color = typeof options.boxColor === 'string' && COLORS.includes(options.boxColor) ? options.boxColor : 'cyan'
+
   // shortcut: duplicate question text shares one number; upgrade by keying on row uuid if the API exposes it.
   const questions: string[] = []
 
@@ -46,7 +50,7 @@ export const register: Register = on => {
       }
     }
 
-    await $.command.register({ name: 'q', description: 'Pick a question to jump to, /q <n>, or /q numbers to toggle Q labels' })
+    await $.command.register({ name: 'q', description: 'Pick a question to jump to, /q <n>, /q numbers, or /q color <name>' })
 
     return next(e)
   })
@@ -68,9 +72,9 @@ export const register: Register = on => {
 
     return (
       // Draw the text ourselves: the engine's own row carries a top margin that showed as a blank line inside the border.
-      <Box key={`q${n}`} flexDirection="column" borderStyle="round" borderColor="cyan" paddingX={1} marginTop={1}>
+      <Box key={`q${n}`} flexDirection="column" borderStyle="round" borderColor={color} paddingX={1} marginTop={1}>
         {showNumbers && (
-          <Text bold color="cyan">
+          <Text bold color={color}>
             Q{n}
           </Text>
         )}
@@ -84,6 +88,19 @@ export const register: Register = on => {
       showNumbers = !showNumbers
 
       return { text: `Question numbers ${showNumbers ? 'shown' : 'hidden'} on new messages.` }
+    }
+
+    const [sub, arg] = e.args.trim().split(/\s+/)
+
+    if (sub === 'color') {
+      if (!arg || !COLORS.includes(arg)) return { text: `Colors: ${COLORS.join(', ')}. Use /q color <name>.` }
+
+      color = arg
+      $.ui.invalidate('ui.render')
+      // Saved as the plugin's boxColor option; setting it reloads the module with the new value.
+      const r = await $.config.set({ key: 'ques-log.boxColor', value: arg })
+
+      return { text: 'deny' in r && r.deny ? `Box color ${arg} for this session (not saved: ${r.deny}).` : `Box color set to ${arg}.` }
     }
 
     const n = parseInt(e.args, 10)
@@ -141,7 +158,7 @@ export const register: Register = on => {
           const isSel = n - 1 === sel
 
           return (
-            <Text key={`row${n}`} color={isSel ? 'cyan' : undefined} bold={isSel} inverse={isSel}>
+            <Text key={`row${n}`} color={isSel ? color : undefined} bold={isSel} inverse={isSel}>
               {isSel ? '› ' : '  '}Q{n}  {short(q)}
             </Text>
           )
