@@ -1,0 +1,57 @@
+# ques-log
+
+A Claude Code plugin that makes your own questions easy to spot and easy to get back to in long chats.
+
+In a long Claude Code session, your questions get buried between Claude's answers. ques-log fixes that:
+
+- **Your questions stand out.** Every question you type is drawn inside a cyan rounded box, so you can tell it apart from Claude's replies at a glance.
+- **A list of everything you asked.** Type `/q` to open a "Questions" pane listing all your questions in this session. Move with the arrow keys or Tab, press Enter to jump to one, Esc to close.
+- **Jump straight to a question.** `/q 3` jumps to your third question.
+- **Optional numbers.** `/q numbers` shows a `Q1`, `Q2`, ... label on each question box. Run it again to hide them. Hidden by default.
+
+It works in any terminal where Claude Code runs (VS Code's terminal, iTerm, GNOME Terminal, and so on).
+
+## Install
+
+At the prompt of a Claude Code session in your terminal:
+
+```
+/plugin install ques-log --marketplace Sejuty/ques-log
+```
+
+Answer `y` to add the marketplace, then pick a scope (user scope loads it in every session).
+
+Or from your shell:
+
+```
+claude plugin install ques-log --marketplace Sejuty/ques-log
+```
+
+In the Claude desktop app, where `/plugin` does not run: click **+** next to the prompt box, then **Plugins**, **Add marketplace** with `Sejuty/ques-log`, then **Add plugin**.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `/q` | Opens the Questions pane. Arrow keys or Tab to move, Enter to jump, Esc to close. |
+| `/q <n>` | Jumps to question number `n`. |
+| `/q numbers` | Shows or hides the `Q<n>` label on question boxes. |
+
+## Known limits
+
+- Only messages you type count as questions. Slash commands, command output and background notifications are left out.
+- Two questions with the exact same text share one number.
+- Jumping needs Claude Code's fullscreen renderer. In the default renderer, text already printed to the terminal cannot be scrolled by the app. Turn fullscreen on with `/tui fullscreen`.
+- Toggling numbers only affects messages drawn after the toggle, and the setting resets when Claude Code restarts.
+
+## Update
+
+```
+claude plugin update ques-log
+```
+
+Then run `/reload-plugins` in an open session.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

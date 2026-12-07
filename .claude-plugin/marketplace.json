@@ -1,0 +1,6 @@
+{
+  "name": "ques-log",
+  "owner": { "name": "Sejuty" },
+  "metadata": { "description": "ques-log: find and jump to your own questions in Claude Code" },
+  "plugins": [{ "name": "ques-log", "source": "./" }]
+}
