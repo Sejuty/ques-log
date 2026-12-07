@@ -5,7 +5,10 @@ const PANE = 'questions'
 // Engine-framed rows (command output, task notifications, reminders) start with a tag; typed questions do not.
 const isTyped = (text: string) => text.trim() !== '' && !text.trimStart().startsWith('<') && !text.startsWith('/')
 
-const short = (text: string) => text.replace(/\s+/g, ' ').slice(0, 70)
+// Strip control characters (escape sequences) except newline and tab: the engine refuses a tree holding them.
+const clean = (text: string) => text.replace(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/g, '')
+
+const short = (text: string) => clean(text).replace(/\s+/g, ' ').slice(0, 70)
 
 // A transcript message is reached by its render requestId (the message id), not by a key drawn inside it.
 // Rows printed before a reload never redraw, so fall back to the stored message's uuid.
@@ -29,7 +32,7 @@ export const register: Register = on => {
   // shortcut: duplicate question text shares one number; upgrade by keying on row uuid if the API exposes it.
   const questions: string[] = []
 
-  const numberOf = (text: string) => questions.findIndex(q => q === text || q.startsWith(text)) + 1
+  const numberOf = (text: string) => (isTyped(text) ? questions.findIndex(q => q === text || q.startsWith(text)) + 1 : 0)
   const rowIds = new Map<number, string>()
   // shortcut: the toggle resets on restart; persist it in $.store if people want it to stick.
   let showNumbers = false
@@ -71,7 +74,7 @@ export const register: Register = on => {
             Q{n}
           </Text>
         )}
-        <Text>{e.props.text}</Text>
+        <Text>{clean(e.props.text)}</Text>
       </Box>
     )
   })

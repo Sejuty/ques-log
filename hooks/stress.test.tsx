@@ -1,0 +1,107 @@
+import { expect, test } from 'claude-code/testing'
+
+const ESC = '\u001b'
+const HOSTILE = [
+  `${ESC}[2J${ESC}[H wipe screen`, // ANSI clear screen + cursor home
+  `${ESC}]0;pwned${'\u0007'} title change`, // OSC window title
+  `${ESC}]8;;https://evil.example${ESC}\\click${ESC}]8;;${ESC}\\ hyperlink`, // OSC 8 link
+  'a\rb\bc\u0000d null and carriage return',
+  '‮evil RTL override',
+  'x'.repeat(200_000), // very long
+  '🔥'.repeat(5_000), // wide chars
+  '<b>html-ish</b>?', // starts with '<': should be ignored as engine-framed
+  '   ', // whitespace only
+]
+
+function userRow(text: string) {
+  return { role: 'user', text, toolUses: [] }
+}
+
+function mockEngine(on: any, rows: unknown[]) {
+  on('session.messages', () => ({ value: rows }))
+  on('command.register', () => ({ value: { command: 'q' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
+}
+
+const userMessage = (text: string) =>
+  ({
+    plugin: 'ques-log',
+    component: 'UserMessage',
+    requestId: `msg-${text.length}`,
+    props: { text, origin: { kind: 'composer' }, isExpanded: true },
+  }) as const
+
+const pane = (rows = 20) =>
+  ({
+    plugin: 'ques-log',
+    component: 'Pane',
+    requestId: 'questions',
+    viewport: { rows, columns: 80 },
+    props: { title: 'Questions', isFocused: true, bodyColumns: 80, placement: 'dock', scroll: { offset: 0, bodyRows: rows }, view: {} },
+  }) as const
+
+test('hostile question text draws without throwing, on every surface', async ($, on) => {
+  mockEngine(on, HOSTILE.map(userRow))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+
+  for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
+    for (const text of HOSTILE) {
+      const ui = await $.ui.mount({ ...userMessage(text), surface } as any)
+      await ui.unmount()
+    }
+    const list = await $.ui.mount({ ...pane(), surface } as any)
+    const rows = await list.findAll?.({ type: 'Text' })
+    if (rows) for (const r of rows) expect(r.text.length).toBeLessThan(90)
+    await list.unmount()
+  }
+})
+
+test('empty-text message is not drawn as a question box', async ($, on) => {
+  mockEngine(on, [userRow('first question')])
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+
+  const ui = await $.ui.mount({ ...userMessage(''), surface: 'terminal' } as any)
+  const box = await ui.find({ key: 'q1' })
+  expect(box).toBeUndefined()
+  await ui.unmount()
+})
+
+test('a /q with junk args does not crash', async ($, on) => {
+  mockEngine(on, [userRow('one'), userRow('two')])
+  on('ui.scroll', () => ({ value: { deny: 'test' } }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+
+  for (const args of ['-5', '0', '99999999999999999999', 'NaN', '1e9', '1; rm -rf /', '\u0000', 'numbers numbers']) {
+    const r = await $.command.run({ command: 'q', args } as any)
+    expect(typeof (r as any).text).toBe('string')
+  }
+})
+
+test('large session: 20,000 questions stay fast', async ($, on) => {
+  const N = 20_000
+  mockEngine(on, Array.from({ length: N }, (_, i) => userRow(`question number ${i} ${'pad '.repeat(20)}`)))
+
+  let t = Date.now()
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const startMs = Date.now() - t
+
+  // Worst case for numberOf: the last question (full scan of the list).
+  t = Date.now()
+  for (let i = 0; i < 50; i++) {
+    const ui = await $.ui.mount({ ...userMessage(`question number ${N - 1 - i} ${'pad '.repeat(20)}`), surface: 'terminal' } as any)
+    await ui.unmount()
+  }
+  const renderMs = (Date.now() - t) / 50
+
+  t = Date.now()
+  await $.command.run({ command: 'q', args: '' } as any)
+  const list = await $.ui.mount({ ...pane(30), surface: 'terminal' } as any)
+  const paneMs = Date.now() - t
+  const shown = (await list.findAll?.({ type: 'Text' }))?.length
+  await list.unmount()
+
+  console.log(`N=${N} session.start=${startMs}ms render/msg=${renderMs.toFixed(1)}ms pane=${paneMs}ms rowsDrawn=${shown}`)
+  expect(renderMs).toBeLessThan(50)
+  expect(paneMs).toBeLessThan(500)
+})
