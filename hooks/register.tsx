@@ -50,7 +50,11 @@ export const register: Register = (on, options) => {
       }
     }
 
-    await $.command.register({ name: 'q', description: 'Pick a question to jump to, /q <n>, /q numbers, or /q color <name>' })
+    await $.command.register({
+      name: 'q',
+      description: 'Pick a question to jump to, /q <n>, /q numbers, or /q color <name>',
+      argumentHint: `[<n> | numbers | color ${COLORS.join('|')}]`,
+    })
 
     return next(e)
   })
@@ -93,14 +97,18 @@ export const register: Register = (on, options) => {
     const [sub, arg] = e.args.trim().split(/\s+/)
 
     if (sub === 'color') {
-      if (!arg || !COLORS.includes(arg)) return { text: `Colors: ${COLORS.join(', ')}. Use /q color <name>.` }
+      if (!arg || !COLORS.includes(arg)) return { text: `Choose a color: ${COLORS.join(', ')}. Example: /q color magenta` }
 
       color = arg
       $.ui.invalidate('ui.render')
       // Saved as the plugin's boxColor option; setting it reloads the module with the new value.
-      const r = await $.config.set({ key: 'ques-log.boxColor', value: arg })
+      // config.set throws (not denies) when the row is missing, e.g. a copy loaded under another name.
+      const why = await $.config.set({ key: 'ques-log.boxColor', value: arg }).then(
+        r => r.deny,
+        (err: unknown) => String(err instanceof Error ? err.message : err),
+      )
 
-      return { text: 'deny' in r && r.deny ? `Box color ${arg} for this session (not saved: ${r.deny}).` : `Box color set to ${arg}.` }
+      return { text: why ? `Box color ${arg} for this session (not saved: ${why}).` : `Box color set to ${arg}.` }
     }
 
     const n = parseInt(e.args, 10)

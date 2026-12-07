@@ -112,7 +112,7 @@ test('/q color switches the box color and rejects unknown names', async ($, on) 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
 
   const bad = await $.command.run({ command: 'q', args: 'color "><script>' } as any)
-  expect((bad as any).text).toStartWith('Colors:')
+  expect((bad as any).text).toStartWith('Choose a color:')
 
   const ok = await $.command.run({ command: 'q', args: 'color magenta' } as any)
   expect((ok as any).text).toBe('Box color set to magenta.')
@@ -120,4 +120,16 @@ test('/q color switches the box color and rejects unknown names', async ($, on) 
   const ui = await $.ui.mount({ ...userMessage('colored question'), surface: 'terminal' } as any)
   expect((await ui.find({ key: 'q1' }))?.props.borderColor).toBe('magenta')
   await ui.unmount()
+})
+
+test('/q color survives a missing /config row', async ($, on) => {
+  // A copy loaded under another name has no ques-log.boxColor row: config.set throws.
+  mockEngine(on, [userRow('q')])
+  on('config.set', () => {
+    throw new Error('no /config row')
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+
+  const unsaved = await $.command.run({ command: 'q', args: 'color green' } as any)
+  expect((unsaved as any).text).toStartWith('Box color green for this session (not saved')
 })
