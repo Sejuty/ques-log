@@ -12,7 +12,7 @@ const short = (text: string) => clean(text).replace(/\s+/g, ' ').slice(0, 70)
 
 // A transcript message is reached by its render requestId (the message id), not by a key drawn inside it.
 // Rows printed before a reload never redraw, so fall back to the stored message's uuid.
-async function jump($: EngineInterface, n: number, drawnId: string | undefined) {
+async function jump($: EngineInterface, n: number, drawnId: string | undefined, flash: Flash) {
   let requestId = drawnId
 
   if (!requestId) {
@@ -25,17 +25,38 @@ async function jump($: EngineInterface, n: number, drawnId: string | undefined) 
 
   const r = await $.ui.scroll({ to: { requestId }, block: 'start' })
 
-  return 'deny' in r ? `Could not jump to Q${n}: ${r.deny}. Use Ctrl+O then { / }.` : `Jumped to Q${n}.`
+  if ('deny' in r) return `Could not jump to Q${n}: ${r.deny}. Use Ctrl+O then { / }.`
+
+  flashRow($, flash, n)
+
+  return `Jumped to Q${n}.`
+}
+
+// The question just jumped to, drawn filled for a few seconds.
+type Flash = { n: number; timer?: { cancel: () => void } }
+
+export function flashRow($: EngineInterface, flash: Flash, n: number) {
+  flash.timer?.cancel() // a newer jump owns the flash
+  flash.n = n
+  $.ui.invalidate('ui.render')
+  flash.timer = $.clock.after(3000, () => {
+    flash.n = 0
+    $.ui.invalidate('ui.render')
+  })
 }
 
 // Jump to question n, close the list and say how it went.
-async function pick($: EngineInterface, n: number, drawnId: string | undefined) {
-  const text = await jump($, n, drawnId)
+async function pick($: EngineInterface, n: number, drawnId: string | undefined, flash: Flash) {
+  const text = await jump($, n, drawnId, flash)
   await $.ui.close({ id: PANE })
   $.ui.toast(text)
 }
 
 const COLORS = ['cyan', 'magenta', 'yellow', 'green', 'blue', 'red', 'white', 'gray', 'cyanBright', 'magentaBright', 'yellowBright', 'greenBright', 'blueBright', 'redBright']
+
+// Text color that stands out on each box color when it fills the box.
+const DARK = ['blue', 'red', 'magenta', 'gray', 'blueBright']
+export const textOn = (bg: string) => (DARK.includes(bg) ? 'white' : 'black')
 
 async function draftIsColor($: EngineInterface) {
   return /^\/q\s+color\b/.test((await $.prompt.read()).text)
@@ -51,6 +72,7 @@ export const register: Register = (on, options) => {
   const rowIds = new Map<number, string>()
   // shortcut: the toggle resets on restart; persist it in $.store if people want it to stick.
   let showNumbers = false
+  const flash: Flash = { n: 0 }
 
   on('session.start', async ($, e, next) => {
     const rows = await $.session.messages()
@@ -115,16 +137,28 @@ export const register: Register = (on, options) => {
     rowIds.set(n, e.requestId)
 
     const { Box, Text } = $.ui.resolve(e)
+    const isFlash = flash.n === n
+    const fg = isFlash ? textOn(color) : undefined
 
     return (
       // Draw the text ourselves: the engine's own row carries a top margin that showed as a blank line inside the border.
-      <Box key={`q${n}`} flexDirection="column" borderStyle="round" borderColor={color} paddingX={1} marginTop={1}>
+      <Box
+        key={`q${n}`}
+        flexDirection="column"
+        borderStyle="round"
+        borderColor={color}
+        backgroundColor={isFlash ? color : undefined}
+        paddingX={1}
+        marginTop={1}
+      >
         {showNumbers && (
-          <Text bold color={color}>
+          <Text bold color={fg ?? color}>
             Q{n}
           </Text>
         )}
-        <Text>{clean(e.props.text)}</Text>
+        <Text color={fg} bold={isFlash}>
+          {clean(e.props.text)}
+        </Text>
       </Box>
     )
   })
@@ -155,7 +189,7 @@ export const register: Register = (on, options) => {
 
     const n = parseInt(e.args, 10)
 
-    if (n) return { text: await jump($, n, rowIds.get(n)) }
+    if (n) return { text: await jump($, n, rowIds.get(n), flash) }
 
     if (questions.length === 0) return { text: 'No questions yet.' }
 
@@ -180,7 +214,7 @@ export const register: Register = (on, options) => {
     } else if (e.key === 'end' || e.key === 'G') {
       sel = last
     } else if (e.key === 'return') {
-      await pick($, sel + 1, rowIds.get(sel + 1))
+      await pick($, sel + 1, rowIds.get(sel + 1), flash)
 
       return {}
     } else {
@@ -206,7 +240,7 @@ export const register: Register = (on, options) => {
             const n = from + i + 1
 
             return (
-              <Button key={`row${n}`} plain onPress={() => pick($, n, rowIds.get(n))}>
+              <Button key={`row${n}`} plain onPress={() => pick($, n, rowIds.get(n), flash)}>
                 {`Q${n}  ${short(q)}`}
               </Button>
             )

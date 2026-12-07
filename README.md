@@ -5,7 +5,7 @@ A Claude Code plugin that makes your own questions easy to spot and easy to get 
 In a long Claude Code session, your questions get buried between Claude's answers. ques-log fixes that:
 
 - **Your questions stand out.** Every question you type is drawn inside a cyan rounded box, so you can tell it apart from Claude's replies at a glance.
-- **A list of everything you asked.** Type `/q` to open a "Questions" pane listing all your questions in this session. Move with ↑/↓ (or k/j, PgUp/PgDn, Home/End), press Enter to jump to one, Esc to close. In the desktop app, click a question instead.
+- **A list of everything you asked.** Type `/q` to open a "Questions" pane listing all your questions in this session. Move with ↑/↓ (or k/j, PgUp/PgDn, Home/End), press Enter to jump to one, Esc to close. In the desktop app, click a question instead. The question you land on lights up in your box color for 3 seconds.
 - **Jump straight to a question.** `/q 3` jumps to your third question.
 - **Pick your color.** `/q color magenta` (or `/config`, "Question box color") switches the box from cyan to any of 14 terminal colors: cyan, magenta, yellow, green, blue, red, white, gray, and the bright versions of the first six. The choice is saved.
 - **Optional numbers.** `/q numbers` shows a `Q1`, `Q2`, ... label on each question box. Run it again to hide them. Hidden by default.

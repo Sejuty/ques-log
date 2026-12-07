@@ -1,4 +1,5 @@
 import { expect, test } from 'claude-code/testing'
+import { flashRow, textOn } from './register'
 
 const ESC = '\u001b'
 const HOSTILE = [
@@ -168,4 +169,36 @@ test('desktop list: each question is a button to click', async ($, on) => {
     expect(await list.find({ key: 'row4' } as any)).toBeUndefined()
     await list.unmount()
   }
+})
+
+// The kit has no transcript to scroll, so the flash is tested on its own with a fake $.
+test('a jump flash lasts 3 seconds, and a newer jump keeps its own', async () => {
+  const timers: { fn: () => void; cancelled: boolean }[] = []
+  let redraws = 0
+  const fake: any = {
+    ui: { invalidate: () => redraws++ },
+    clock: {
+      after: (_ms: number, fn: () => void) => {
+        const t = { fn, cancelled: false }
+        timers.push(t)
+        return { cancel: () => (t.cancelled = true) }
+      },
+    },
+  }
+  const flash: { n: number } = { n: 0 }
+
+  flashRow(fake, flash, 2)
+  expect(flash.n).toBe(2)
+  flashRow(fake, flash, 5)
+  expect(timers[0]?.cancelled).toBe(true) // the first flash cannot end the second early
+  timers[1]?.fn()
+  expect(flash.n).toBe(0)
+  expect(redraws).toBe(3)
+})
+
+test('flashed text contrasts with every box color', () => {
+  expect(textOn('cyan')).toBe('black')
+  expect(textOn('yellowBright')).toBe('black')
+  expect(textOn('blue')).toBe('white')
+  expect(textOn('red')).toBe('white')
 })
