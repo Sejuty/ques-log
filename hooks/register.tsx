@@ -28,6 +28,13 @@ async function jump($: EngineInterface, n: number, drawnId: string | undefined) 
   return 'deny' in r ? `Could not jump to Q${n}: ${r.deny}. Use Ctrl+O then { / }.` : `Jumped to Q${n}.`
 }
 
+// Jump to question n, close the list and say how it went.
+async function pick($: EngineInterface, n: number, drawnId: string | undefined) {
+  const text = await jump($, n, drawnId)
+  await $.ui.close({ id: PANE })
+  $.ui.toast(text)
+}
+
 const COLORS = ['cyan', 'magenta', 'yellow', 'green', 'blue', 'red', 'white', 'gray', 'cyanBright', 'magentaBright', 'yellowBright', 'greenBright', 'blueBright', 'redBright']
 
 async function draftIsColor($: EngineInterface) {
@@ -155,7 +162,7 @@ export const register: Register = (on, options) => {
     sel = questions.length - 1
     await $.ui.open({ id: PANE, title: 'Questions', focus: true, closeOnEscape: true })
 
-    return { text: '↑/↓ (or k/j) to move, Enter to jump, Esc to close.' }
+    return { text: '↑/↓ (or k/j) to move, Enter to jump, Esc to close. In the desktop app, click a question.' }
   })
 
   // The list draws its own highlight and handles its own keys: the focus ring of
@@ -173,9 +180,7 @@ export const register: Register = (on, options) => {
     } else if (e.key === 'end' || e.key === 'G') {
       sel = last
     } else if (e.key === 'return') {
-      const text = await jump($, sel + 1, rowIds.get(sel + 1))
-      await $.ui.close({ id: PANE })
-      $.ui.toast(text)
+      await pick($, sel + 1, rowIds.get(sel + 1))
 
       return {}
     } else {
@@ -188,7 +193,28 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text } = $.ui.resolve(e)
+    const { Box, Text, Button } = $.ui.resolve(e)
+
+    // Only the terminal sends keys (ui.key); elsewhere each question is a button to click.
+    if (e.surface !== 'terminal') {
+      // shortcut: lists only the newest 500 questions, page the list if someone needs more.
+      const from = Math.max(0, questions.length - 500)
+
+      return (
+        <Box flexDirection="column">
+          {questions.slice(from).map((q, i) => {
+            const n = from + i + 1
+
+            return (
+              <Button key={`row${n}`} plain onPress={() => pick($, n, rowIds.get(n))}>
+                {`Q${n}  ${short(q)}`}
+              </Button>
+            )
+          })}
+        </Box>
+      )
+    }
+
     // Draw only the rows that fit, keeping the selected one in view.
     const room = Math.max(3, (e.viewport?.rows ?? 20) - 2)
     const start = Math.max(0, Math.min(sel - Math.floor(room / 2), questions.length - room))

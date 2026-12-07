@@ -155,3 +155,17 @@ test('color list shows under the prompt only while typing /q color', async ($, o
     expect((await tailOf()).includes('colors: cyan')).toBe(shows)
   }
 })
+
+// The kit has no transcript to scroll, so this checks the buttons, not the jump itself.
+test('desktop list: each question is a button to click', async ($, on) => {
+  mockEngine(on, ['first?', 'second?', 'third?'].map(userRow))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  for (const surface of ['desktop', 'vscode'] as const) {
+    const list = await $.ui.mount({ ...pane(), surface } as any)
+    const second: any = await list.find({ key: 'row2' } as any)
+    expect(second?.type).toBe('Button')
+    expect(await list.find({ key: 'row4' } as any)).toBeUndefined()
+    await list.unmount()
+  }
+})
