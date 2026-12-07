@@ -1,6 +1,6 @@
 {
   "name": "ques-log",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Frames your questions in the transcript; /q lists them and jumps to one.",
   "author": { "name": "Sejuty" },
   "license": "MIT",

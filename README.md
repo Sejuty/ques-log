@@ -13,6 +13,8 @@ It works in any terminal where Claude Code runs (VS Code's terminal, iTerm, GNOM
 
 ## Install
 
+**Requires Claude Code 2.1.337 or newer** (run `claude --version`; update with `claude update`). Older versions fail with `Failed to load hooks ... expected record, received undefined`, because they do not support plugins that draw on screen.
+
 At the prompt of a Claude Code session in your terminal:
 
 ```
