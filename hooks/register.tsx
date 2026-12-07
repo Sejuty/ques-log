@@ -88,29 +88,60 @@ export const register: Register = on => {
 
     if (questions.length === 0) return { text: 'No questions yet.' }
 
+    sel = questions.length - 1
     await $.ui.open({ id: PANE, title: 'Questions', focus: true, closeOnEscape: true })
 
-    return { text: 'Arrow keys or Tab to move, Enter to jump, Esc to close.' }
+    return { text: '↑/↓ (or k/j) to move, Enter to jump, Esc to close.' }
+  })
+
+  // The list draws its own highlight and handles its own keys: the focus ring of
+  // Buttons in a scrolling pane lost the highlight and never followed it.
+  let sel = 0
+
+  on('ui.key', { requestId: PANE }, async ($, e, next) => {
+    const last = questions.length - 1
+    const step: Record<string, number> = { up: -1, k: -1, down: 1, j: 1, pageup: -10, pagedown: 10 }
+
+    if (e.key in step) {
+      sel = Math.min(last, Math.max(0, sel + (step[e.key] ?? 0)))
+    } else if (e.key === 'home' || e.key === 'g') {
+      sel = 0
+    } else if (e.key === 'end' || e.key === 'G') {
+      sel = last
+    } else if (e.key === 'return') {
+      const text = await jump($, sel + 1, rowIds.get(sel + 1))
+      await $.ui.close({ id: PANE })
+      $.ui.toast(text)
+
+      return {}
+    } else {
+      return next(e)
+    }
+
+    $.ui.invalidate('ui.render')
+
+    return {}
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Button } = $.ui.resolve(e)
-    const last = questions.length
+    const { Box, Text } = $.ui.resolve(e)
+    // Draw only the rows that fit, keeping the selected one in view.
+    const room = Math.max(3, (e.viewport?.rows ?? 20) - 2)
+    const start = Math.max(0, Math.min(sel - Math.floor(room / 2), questions.length - room))
+    const shown = questions.slice(start, start + room)
 
     return (
-      <Box flexDirection="column" overflowY="scroll">
-        {questions.map((q, i) => (
-          <Button
-            key={`row${i + 1}`}
-            label={`Q${i + 1}  ${short(q)}`}
-            autoFocus={i + 1 === last ? true : undefined}
-            onPress={async () => {
-              const text = await jump($, i + 1, rowIds.get(i + 1))
-              await $.ui.close({ id: PANE })
-              $.ui.toast(text)
-            }}
-          />
-        ))}
+      <Box flexDirection="column">
+        {shown.map((q, i) => {
+          const n = start + i + 1
+          const isSel = n - 1 === sel
+
+          return (
+            <Text key={`row${n}`} color={isSel ? 'cyan' : undefined} bold={isSel} inverse={isSel}>
+              {isSel ? '› ' : '  '}Q{n}  {short(q)}
+            </Text>
+          )
+        })}
       </Box>
     )
   })
