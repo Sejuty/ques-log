@@ -30,6 +30,10 @@ async function jump($: EngineInterface, n: number, drawnId: string | undefined) 
 
 const COLORS = ['cyan', 'magenta', 'yellow', 'green', 'blue', 'red', 'white', 'gray', 'cyanBright', 'magentaBright', 'yellowBright', 'greenBright', 'blueBright', 'redBright']
 
+async function draftIsColor($: EngineInterface) {
+  return /^\/q\s+color\b/.test((await $.prompt.read()).text)
+}
+
 export const register: Register = (on, options) => {
   let color = typeof options.boxColor === 'string' && COLORS.includes(options.boxColor) ? options.boxColor : 'cyan'
 
@@ -53,11 +57,42 @@ export const register: Register = (on, options) => {
     await $.command.register({
       name: 'q',
       description: 'Pick a question to jump to, /q <n>, /q numbers, or /q color <name>',
-      argumentHint: `[<n> | numbers | color ${COLORS.join('|')}]`,
+      argumentHint: '[<n> | numbers | color <name>]',
     })
 
     return next(e)
   })
+
+  // Show the color list under the prompt only while the draft reads "/q color".
+  let isTypingColor = false
+
+  on('prompt.edit', async ($, e, next) => {
+    const r = await next(e)
+    const now = await draftIsColor($)
+
+    if (now !== isTypingColor) {
+      isTypingColor = now
+      $.ui.invalidate('ui.render')
+    }
+
+    return r
+  })
+
+  on('prompt.change', async ($, e, next) => {
+    const r = await next(e)
+    const now = await draftIsColor($)
+
+    if (now !== isTypingColor) {
+      isTypingColor = now
+      $.ui.invalidate('ui.render')
+    }
+
+    return r
+  })
+
+  on('ui.render', { component: 'PromptHint' }, ($, e, next) =>
+    isTypingColor ? next({ ...e, props: { ...e.props, tail: `colors: ${COLORS.join(' ')}` } }) : next(e),
+  )
 
   on('prompt.submit', ($, e, next) => {
     if (e.origin.kind === 'composer' && isTyped(e.text)) questions.push(e.text)

@@ -133,3 +133,25 @@ test('/q color survives a missing /config row', async ($, on) => {
   const unsaved = await $.command.run({ command: 'q', args: 'color green' } as any)
   expect((unsaved as any).text).toStartWith('Box color green for this session (not saved')
 })
+
+test('color list shows under the prompt only while typing /q color', async ($, on) => {
+  let draft = ''
+  mockEngine(on, [])
+  on('prompt.read', () => ({ value: { text: draft, cursor: draft.length } }))
+  on('prompt.edit', (_: unknown, e: any) => ({ text: e.text, cursor: e.cursor }))
+  on('ui.render', ($: any, e: any) => {
+    const { Text } = $.ui.resolve(e)
+
+    return <Text>{`${e.props.hint} ${e.props.tail ?? ''}`}</Text>
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+
+  const hint = { plugin: 'ques-log', component: 'PromptHint', requestId: 'hint', surface: 'terminal', props: { isDraft: true, isWorking: false, hint: '? for shortcuts' } } as any
+  const tailOf = async () => JSON.stringify(await $.ui.render(hint))
+
+  for (const [text, shows] of [['/q 3', false], ['/q color', true], ['/q color mag', true], ['/q numbers', false], ['hello', false]] as const) {
+    draft = text
+    await ($.prompt as any).edit({ origin: { kind: 'composer' }, text, cursor: text.length, start: text.length, end: text.length, inputText: '' } as any)
+    expect((await tailOf()).includes('colors: cyan')).toBe(shows)
+  }
+})
