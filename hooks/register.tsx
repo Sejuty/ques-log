@@ -64,13 +64,14 @@ export const register: Register = on => {
     const { Box, Text } = $.ui.resolve(e)
 
     return (
-      <Box key={`q${n}`} flexDirection="column" borderStyle="round" borderColor="cyan" paddingX={1}>
+      // Draw the text ourselves: the engine's own row carries a top margin that showed as a blank line inside the border.
+      <Box key={`q${n}`} flexDirection="column" borderStyle="round" borderColor="cyan" paddingX={1} marginTop={1}>
         {showNumbers && (
           <Text bold color="cyan">
             Q{n}
           </Text>
         )}
-        {await next(e)}
+        <Text>{e.props.text}</Text>
       </Box>
     )
   })
